@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-04
+
+Signed builds. No API or behaviour change.
+
+### Added
+
+- Releases are built, tested and published by the release workflow of this repository on GitHub Actions, from the
+  version tag, without a long-lived registry token: the sdist and the wheel on PyPI carry PEP 740 attestations (Trusted
+  Publishing), and the GitHub release holds them and the CycloneDX SBOM, each with a GitHub build-provenance
+  attestation. SECURITY.md shows how to verify them.
+
 ## [0.1.0] - 2026-12-04
 
 The first public version. It targets version 1.4.0 of the Partner API (`API-Version: v1`).
@@ -72,5 +83,6 @@ These changed while no version had been published, so no deprecation period appl
   `client.media.list_assets|iter_assets(creator_id, skip=, take=, library=, kind=)` page by `skip` / `take` — their
   `cursor=` / `limit=` options are gone and their iterators are `OffsetPaginator` / `AsyncOffsetPaginator`.
 
-[Unreleased]: https://github.com/evvahub/partner-sdk-python/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/evvahub/partner-sdk-python/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/evvahub/partner-sdk-python/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/evvahub/partner-sdk-python/releases/tag/v0.1.0

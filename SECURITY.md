@@ -38,7 +38,27 @@ supported by the SDK.
 
 ## Verifying a release
 
-Each release is a version tag (`vX.Y.Z`) of this repository — see its
-[tags](https://github.com/evvahub/partner-sdk-python/tags) — and the distributions of `evva-partner` on PyPI built from
-that tag's tree. PyPI shows the SHA-256 digest of every file on the project's page; install with hashes
-(`pip install --require-hashes`, or a lock file) to get exactly the files you reviewed.
+From 0.1.1 on, every release is built, tested and published by the release workflow of this repository
+([`.github/workflows/release.yml`](.github/workflows/release.yml)) on GitHub-hosted runners, from the version tag
+`vX.Y.Z`, without a long-lived registry token. Each
+[GitHub release](https://github.com/evvahub/partner-sdk-python/releases) holds the release files and
+their CycloneDX SBOM, each with a build-provenance attestation signed through Sigstore.
+
+**PyPI attestations.** `evva-partner` is uploaded through PyPI Trusted Publishing with PEP 740 attestations: each file
+on PyPI carries a Sigstore-signed attestation that names this repository and the workflow that published it. PyPI shows
+it on the project's page and serves it at `https://pypi.org/integrity/evva-partner/X.Y.Z/<file name>/provenance`.
+
+**Build attestations.** With the [GitHub CLI](https://cli.github.com), check that a file PyPI serves was built by this
+workflow from a tag of this repository:
+
+```sh
+pip download evva-partner==X.Y.Z --no-deps -d evva-dist
+gh attestation verify evva-dist/evva_partner-X.Y.Z-py3-none-any.whl --repo evvahub/partner-sdk-python \
+  --signer-workflow evvahub/partner-sdk-python/.github/workflows/release.yml
+```
+
+Install with hashes (`pip install --require-hashes`, or a lock file) to get exactly the files you verified. The SBOM on
+the release (`evva_partner-X.Y.Z.cdx.json`, CycloneDX 1.6) lists the runtime dependencies, `jwt` extra included.
+
+0.1.0 was published before this workflow existed: it has no attestation or SBOM; its tag `v0.1.0` and the SHA-256
+digests PyPI shows identify it.

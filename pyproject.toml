@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "evva-partner"
-version = "0.1.0"
+version = "0.1.1"
 description = "The official server-side Python SDK for the EVVA Partner API (REST, durable event feed, realtime, webhooks)."
 readme = "README.md"
 # PEP 639: the SPDX expression replaces the `License ::` classifier (an index refuses both together).

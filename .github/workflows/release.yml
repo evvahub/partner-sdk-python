@@ -1,0 +1,93 @@
+# Release of evva-partner (PyPI), on a version tag (vX.Y.Z).
+#
+# build   — the tag is the package version; then .github/release/stages/python.sh in the official Python image: the
+#           SDK's own tests (pytest), sdist + wheel (`twine check`), the CycloneDX SBOM of the installed runtime
+#           dependencies, `pip-audit` (any known vulnerability fails). Read-only, no OIDC token.
+# publish — in the `release` environment (deployments only from v*.*.* tags): a GitHub build-provenance attestation
+#           (Sigstore) of the distributions and the SBOM, the PyPI upload through Trusted Publishing with PEP 740
+#           attestations (OIDC: no registry token exists anywhere), and the GitHub release with every file.
+#           Safe to re-run: files PyPI already holds are skipped.
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The tag is the package version
+        run: test "v$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)" = "$GITHUB_REF_NAME"
+
+      - name: Test, build, SBOM, audit (python:3.14-slim)
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e VERSION="${GITHUB_REF_NAME#v}" \
+            -v "$PWD:/src:ro" -v "$RUNNER_TEMP/out:/out" -v "$PWD/.github/release:/tools:ro" \
+            python:3.14-slim sh /tools/stages/python.sh
+          cat "$RUNNER_TEMP/out/reports/stages.tsv"
+          test "$(cut -f1 "$RUNNER_TEMP/out/reports/stages.tsv" | tr '\n' ' ')" = "selftest build sbom audit "
+          if awk -F'\t' '$2 != "0"' "$RUNNER_TEMP/out/reports/stages.tsv" | grep -q .; then echo "::error::a release stage failed"; exit 1; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            ${{ runner.temp }}/out/dist
+            ${{ runner.temp }}/out/sbom
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write # the GitHub release
+      id-token: write # OIDC: the Sigstore attestations and PyPI Trusted Publishing
+      attestations: write # the build-provenance attestation
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release/dist/*
+            release/sbom/*.cdx.json
+
+      # Trusted Publishing (OIDC) with PEP 740 attestations; only the sdist and the wheel are in release/dist.
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: release/dist/
+          attestations: true
+          skip-existing: true
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber release/dist/* release/sbom/*
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes "See CHANGELOG.md. How to verify the distributions, their PyPI attestations and the build attestations: SECURITY.md." \
+              release/dist/* release/sbom/*
+          fi
