@@ -1,7 +1,7 @@
 # Generated from the OpenAPI and AsyncAPI documents of the EVVA Partner API. Do not edit.
 """The operations this SDK offers and the event vocabulary.
 
-Generated from the Partner API OpenAPI document 1.4.0 and AsyncAPI document 1.5.0.
+Generated from the Partner API OpenAPI document 1.5.0 and AsyncAPI document 1.6.0.
 
 Every operation the Partner API opens to integration applications, with its method, path,
 parameters, request body kind, ``Idempotency-Key`` declaration and success statuses.
@@ -1309,6 +1309,24 @@ OPERATION_SPECS: tuple[OperationSpec, ...] = (
         binary=False,
     ),
     OperationSpec(
+        operation_id="getBuyerInterest",
+        method="GET",
+        path="/partner/v1/accounts/{creatorId}/buyers/{buyerRef}/interest",
+        access="existing",
+        tag="Fans",
+        scopes=("read:buyer_interest",),
+        params=(
+            ParamSpec("creatorId", "creator_id", "path", True),
+            ParamSpec("buyerRef", "buyer_ref", "path", True),
+            ParamSpec("since", "since", "query", False),
+        ),
+        body=None,
+        body_required=False,
+        idempotency=None,
+        success=(200,),
+        binary=False,
+    ),
+    OperationSpec(
         operation_id="getContent",
         method="GET",
         path="/partner/v1/accounts/{creatorId}/content/{contentId}",
@@ -2245,6 +2263,26 @@ OPERATION_SPECS: tuple[OperationSpec, ...] = (
         binary=False,
     ),
     OperationSpec(
+        operation_id="listBuyerInterest",
+        method="GET",
+        path="/partner/v1/accounts/{creatorId}/buyer-interest",
+        access="existing",
+        tag="Fans",
+        scopes=("read:buyer_interest",),
+        params=(
+            ParamSpec("creatorId", "creator_id", "path", True),
+            ParamSpec("since", "since", "query", False),
+            ParamSpec("signal", "signal", "query", False),
+            ParamSpec("cursor", "cursor", "query", False),
+            ParamSpec("limit", "limit", "query", False),
+        ),
+        body=None,
+        body_required=False,
+        idempotency=None,
+        success=(200,),
+        binary=False,
+    ),
+    OperationSpec(
         operation_id="listContent",
         method="GET",
         path="/partner/v1/accounts/{creatorId}/content",
@@ -3047,6 +3085,23 @@ OPERATION_SPECS: tuple[OperationSpec, ...] = (
         params=(
             ParamSpec("creatorId", "creator_id", "path", True),
             ParamSpec("fanRef", "fan_ref", "path", True),
+        ),
+        body=None,
+        body_required=False,
+        idempotency=None,
+        success=(200,),
+        binary=False,
+    ),
+    OperationSpec(
+        operation_id="openBuyerConversation",
+        method="POST",
+        path="/partner/v1/accounts/{creatorId}/buyers/{buyerRef}/conversation",
+        access="existing",
+        tag="Fans",
+        scopes=("read:buyer_interest", "write:messages"),
+        params=(
+            ParamSpec("creatorId", "creator_id", "path", True),
+            ParamSpec("buyerRef", "buyer_ref", "path", True),
         ),
         body=None,
         body_required=False,
@@ -3895,6 +3950,22 @@ OPERATION_SPECS: tuple[OperationSpec, ...] = (
         binary=False,
     ),
     OperationSpec(
+        operation_id="simulateSandboxInterest",
+        method="POST",
+        path="/partner/v1/sandbox/creators/{creatorId}/simulate/interest",
+        access="existing",
+        tag="Sandbox",
+        scopes=("read:buyer_interest",),
+        params=(
+            ParamSpec("creatorId", "creator_id", "path", True),
+        ),
+        body="json",
+        body_required=True,
+        idempotency="optional",
+        success=(200, 201),
+        binary=False,
+    ),
+    OperationSpec(
         operation_id="simulateSandboxMessage",
         method="POST",
         path="/partner/v1/sandbox/creators/{creatorId}/simulate/message",
@@ -4517,6 +4588,7 @@ EVENT_TYPES: tuple[str, ...] = (
     "approval.requested",
     "approval.decided",
     "webhook.endpoint_unreachable",
+    "buyer.interest",
 )
 
 #: Event type -> the schema of its ``data`` (``schemas.<name>``), where the AsyncAPI types one.

@@ -7,6 +7,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+Buyer interest. It targets version 1.5.0 of the Partner API (OpenAPI 1.5.0, AsyncAPI 1.6.0; `API-Version: v1`).
+Additive: nothing existing changed its behaviour.
+
+### Added
+
+- `client.buyer_interest` / `aclient.buyer_interest` (scope `read:buyer_interest`): `list(creator_id, since=,
+  signal=, cursor=, limit=)` — one `BuyerInterestSummary` per buyer who showed interest in the creator, newest first
+  (`listBuyerInterest`; `since` takes an aware `datetime`, a `date` or the API's string, `limit` 1–100) — and
+  `iter(...)`, which follows `nextCursor` through short and empty pages until it is `None`; `get(creator_id,
+  buyer_ref, since=)` — one buyer's summary plus a count per UTC day and signal (`getBuyerInterest`);
+  `open_conversation(creator_id, buyer_ref)` — opens the creator's first conversation with a recently interested
+  buyer (`openBuyerConversation`, also `write:messages`; no `Idempotency-Key`, so attempted once and never retried).
+- `client.sandbox.simulate_interest(creator_id, signal, content_id=, conversation_id=, idempotency_key=)`
+  (`simulateSandboxInterest`): a synthetic fan shows interest; `content_id` is required for `content_liked` and
+  `content_saved` (refused before a request).
+- `client.operations.list_buyer_interest` / `iter_list_buyer_interest` / `get_buyer_interest` /
+  `open_buyer_conversation` / `simulate_sandbox_interest` (generated), and the schemas `BuyerInterestPage`,
+  `BuyerInterestSummary`, `BuyerInterestSignalCount`, `BuyerInterestContact`, `BuyerInterestDetail`,
+  `BuyerInterestDay`, `BuyerConversationOpened`, `BuyerInterestSignal`, `BuyerContactRefusal`;
+  `SandboxSimulateRequest` takes `signal` and `contentId`, `SandboxSimulationKind` adds `interest`.
+- The `buyer.interest` event (`contract.EVENT_BUYER_INTEREST`, in `contract.EVENT_TYPES` and the manifest):
+  `Event.buyer_interest` and `buyer_interest_of(type, data)` give its `data` typed as `BuyerInterestEventData`
+  (`signal`, `contentId`, `buyerRef`, `sandbox`); the signal vocabulary is `contract.BUYER_INTEREST_SIGNALS`
+  (`models.BuyerInterestSignal`; open — ignore a word you do not know).
+- The scope `read:buyer_interest` (`contract.SCOPE_READ_BUYER_INTEREST`, in `contract.APPLICATION_SCOPES`).
+- `ConflictError.reason` — `details.reason` of a 409: for `BUYER_NOT_CONTACTABLE`, why the buyer may not be contacted
+  first, one of `contract.BUYER_CONTACT_REFUSALS` (`NO_RECENT_INTEREST`, `ACTIVITY_SHARING_OFF`, `BLOCKED`, `MUTED`,
+  `PROMOTIONAL_OPT_OUT`; `models.BuyerContactRefusal`). A daily first-contact limit is a `RateLimitedError` with
+  `code` `COLD_CONTACT_LIMIT_REACHED` and `retry_after`. Both keep the error kinds the four official SDKs share.
+  `contact_refusal_of(summary)` reads a summary's `contact.reason`. The error codes `CODE_BUYER_NOT_CONTACTABLE`,
+  `CODE_COLD_CONTACT_LIMIT_REACHED` and `CODE_CONTENT_NOT_FOUND` are in `contract`.
+
+### Changed
+
+- `Event.buyer_ref` is set on `subscriber.*` and `comment.*` events even when there is no conversation (the API
+  now sends `data.buyerRef` there); webhook `data` keeps `contentId`.
+
 ## [0.1.1] - 2026-12-04
 
 Signed builds. No API or behaviour change.
@@ -83,6 +122,7 @@ These changed while no version had been published, so no deprecation period appl
   `client.media.list_assets|iter_assets(creator_id, skip=, take=, library=, kind=)` page by `skip` / `take` — their
   `cursor=` / `limit=` options are gone and their iterators are `OffsetPaginator` / `AsyncOffsetPaginator`.
 
-[Unreleased]: https://github.com/evvahub/partner-sdk-python/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/evvahub/partner-sdk-python/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/evvahub/partner-sdk-python/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/evvahub/partner-sdk-python/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/evvahub/partner-sdk-python/releases/tag/v0.1.0

@@ -68,7 +68,14 @@ from .events import (
     stop_on_signals,
 )
 from .leases import HeldLease, lease_ttl_seconds
-from .models import application_id_of, is_buyer_ref, message_status_of, status_of_event
+from .models import (
+    application_id_of,
+    buyer_interest_of,
+    contact_refusal_of,
+    is_buyer_ref,
+    message_status_of,
+    status_of_event,
+)
 from .pagination import AsyncOffsetPaginator, AsyncPaginator, OffsetPaginator, Page, Paginator
 from .polling import PollTimeoutError, async_wait_for, wait_for
 from .realtime import RealtimeClient, RealtimeEvent, Resync
@@ -150,6 +157,8 @@ __all__ = [
     "application_id_of",
     "async_wait_for",
     "bulk_item_idempotency_key",
+    "buyer_interest_of",
+    "contact_refusal_of",
     "contract",
     "is_buyer_ref",
     "lease_ttl_seconds",

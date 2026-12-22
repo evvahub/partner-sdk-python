@@ -55,7 +55,7 @@ ACCESS_TOKEN_PREFIXES: Final = ("evpa_live_", "evpa_test_")
 
 # ── REST: resources (paths are ``str.format`` templates; ids are percent-encoded by the caller) ───
 #
-# Every path below is the template of a GENERATED operation (contract.OPERATIONS, from openapi.yaml 1.4.0);
+# Every path below is the template of a GENERATED operation (contract.OPERATIONS, from openapi.yaml 1.5.0);
 # the helpers in client.py / async_client.py use them, ``client.operations`` covers every other operation.
 
 APP_ME_PATH: Final = f"{API_PREFIX}/app/me"  # getApplicationMe: {application: {id, …}, agency, scopes, …}
@@ -95,6 +95,32 @@ CONVERSATION_HANDOFF_PATH: Final = f"{_ACCOUNT}/conversations/{{conversation_id}
 SUBSCRIBERS_PATH: Final = f"{_ACCOUNT}/subscribers"
 FAN_LISTS_PATH: Final = f"{_ACCOUNT}/fan-lists"
 FAN_LIST_PATH: Final = f"{_ACCOUNT}/fan-lists/{{list_key}}"
+
+# Buyer interest (scope ``read:buyer_interest``, never part of a creator's default consent).
+# listBuyerInterest: {items: [BuyerInterestSummary], nextCursor} — `since` (an instant or YYYY-MM-DD, at most
+# 30 days back; 7 days by default), `signal`, `cursor` (continues the window and signal it was issued for),
+# `limit` 1..100 (50); a page can be short or empty while nextCursor is not null. getBuyerInterest: {interest,
+# days[]}, 404 NOT_FOUND for a buyer the reference does not resolve to, who stopped sharing activity or showed
+# no interest in the window. openBuyerConversation (also ``write:messages``): no body, no Idempotency-Key (a
+# repeat returns the same conversation) -> {conversationId, opened, coldContact}; 409 BUYER_NOT_CONTACTABLE
+# (details.reason), 429 COLD_CONTACT_LIMIT_REACHED (Retry-After). Every instant in the answers is rounded
+# down to the start of its UTC hour.
+BUYER_INTEREST_PATH: Final = f"{_ACCOUNT}/buyer-interest"
+BUYER_INTEREST_DETAIL_PATH: Final = f"{_ACCOUNT}/buyers/{{buyer_ref}}/interest"
+BUYER_CONVERSATION_PATH: Final = f"{_ACCOUNT}/buyers/{{buyer_ref}}/conversation"
+Q_SINCE: Final = "since"
+Q_SIGNAL: Final = "signal"
+#: listBuyerInterest's page size bound.
+BUYER_INTEREST_MAX_LIMIT: Final = 100
+
+#: simulateSandboxInterest (a SANDBOX application, for a sandbox creator of its agency): body {signal,
+#: contentId?, conversationId?}; ``contentId`` is required for the signals in
+#: :data:`BUYER_INTEREST_CONTENT_SIGNALS`. Idempotency-Key optional (a retry answers 200 with the first
+#: outcome).
+SANDBOX_SIMULATE_INTEREST_PATH: Final = f"{API_PREFIX}/sandbox/creators/{{creator_id}}/simulate/interest"
+F_SIGNAL: Final = "signal"
+F_CONTENT_ID: Final = "contentId"
+F_CONVERSATION_ID: Final = "conversationId"
 
 #: listMediaAssets: keyset (cursor/limit) paging, `library` filter.
 MEDIA_ASSETS_PATH: Final = f"{_ACCOUNT}/media/assets"
@@ -299,6 +325,7 @@ APPLICATION_SCOPES: Final = (
     "read:notes",
     "write:notes",
     "read:buyer_context",
+    "read:buyer_interest",
     "read:receipts",
     "read:content",
     "write:content",
@@ -334,6 +361,9 @@ APPLICATION_SCOPES: Final = (
     "write:ai",
     "write:ai:voice",
 )
+#: Buyer interest: the summary, a buyer's detail, opening a first conversation (with ``write:messages``), the
+#: ``buyer.interest`` event and its sandbox simulation. Never part of a creator's default consent.
+SCOPE_READ_BUYER_INTEREST: Final = "read:buyer_interest"
 
 # ── REST: headers ──────────────────────────────────────────────────────────────────────────────────
 
@@ -398,6 +428,24 @@ CODE_APPROVAL_PENDING: Final = "APPROVAL_PENDING"  # 409: not decided yet
 CODE_APPROVAL_EXPIRED: Final = "APPROVAL_EXPIRED"  # 409
 CODE_APPROVAL_CONSUMED: Final = "APPROVAL_CONSUMED"  # 409: already spent under another key
 CODE_QUEUED_PRICE_LOCKED: Final = "QUEUED_PRICE_LOCKED"  # 409: a queued campaign's price is fixed
+# openBuyerConversation: the buyer may not be contacted first (409, ``details.reason``, one of
+# BUYER_CONTACT_REFUSALS) or a daily first-contact limit is reached (429 + Retry-After,
+# ``details.retryAfterSec``). Nothing was opened either way; the SDK never retries them (the call declares no
+# Idempotency-Key).
+CODE_BUYER_NOT_CONTACTABLE: Final = "BUYER_NOT_CONTACTABLE"
+CODE_COLD_CONTACT_LIMIT_REACHED: Final = "COLD_CONTACT_LIMIT_REACHED"
+CODE_CONTENT_NOT_FOUND: Final = "CONTENT_NOT_FOUND"  # 404: simulateSandboxInterest's contentId
+E_DETAILS_REASON: Final = "reason"
+#: openapi ``BuyerContactRefusal`` — why a buyer may not be contacted first (the server checks the buyer's own
+#: choices first, then the window): the 409's ``details.reason`` and ``BuyerInterestSummary.contact.reason``.
+#: Informational: an unknown word passes through (schemas.BuyerContactRefusal; tests pin the two equal).
+BUYER_CONTACT_REFUSALS: Final = (
+    "NO_RECENT_INTEREST",
+    "ACTIVITY_SHARING_OFF",
+    "BLOCKED",
+    "MUTED",
+    "PROMOTIONAL_OPT_OUT",
+)
 OAUTH_INVALID_TOKEN: Final = "invalid_token"  # RFC 6750, on a 401 from a resource route
 #: RFC 6749 section 5.2 ``error`` of the token and revocation endpoints (openapi ``OAuthTokenError``): 400 for
 #: ``invalid_request`` / ``unauthorized_client`` / ``unsupported_grant_type`` / ``invalid_scope``, 401
@@ -442,7 +490,7 @@ EV_CORRELATION_ID: Final = "correlationId"
 EV_CURSOR: Final = "cursor"
 EV_DATA: Final = "data"
 
-#: Every asyncapi ``IntegrationEventType`` (46 in asyncapi 1.5.0), in the document's order — GENERATED from
+#: Every asyncapi ``IntegrationEventType`` (47 in asyncapi 1.6.0), in the document's order — GENERATED from
 #: asyncapi.yaml (``_generated/spec.py``), so an event the server adds reaches the SDK with a regeneration
 #: (every asyncapi event is covered). Unknown types are still delivered as-is: the envelope is additive.
 EVENT_TYPES: Final[tuple[str, ...]] = _ASYNCAPI_EVENT_TYPES
@@ -450,10 +498,36 @@ EVENT_TYPES: Final[tuple[str, ...]] = _ASYNCAPI_EVENT_TYPES
 EVENT_DATA_SCHEMAS: Final[Mapping[str, str]] = MappingProxyType(dict(_EVENT_DATA_SCHEMAS))
 
 #: The reading application's pairwise buyer pseudonym — on REST (``buyerRef``, ``senderBuyerRef``),
-#: in every creator event's ``data.buyerRef``, realtime and webhooks alike; stable per (application, creator,
-#: buyer), never a global id. Opaque: compare it, never parse it.
+#: in every creator event's ``data.buyerRef``, realtime and webhooks alike (``buyer.interest``,
+#: ``subscriber.*`` and ``comment.*`` carry it even when there is no conversation); stable per (application,
+#: creator, buyer), never a global id. Opaque: compare it, never parse it. The same value names the buyer in
+#: the buyer-interest operations (``{buyerRef}``).
 EV_BUYER_REF: Final = "buyerRef"
 BUYER_REF_PATTERN: Final = re.compile(r"^buyer_[A-Za-z0-9_-]{22}$")
+
+#: ``buyer.interest`` (scope ``read:buyer_interest``): a buyer showed interest in the creator. ``data`` =
+#: {signal, contentId: str | None, buyerRef: str | None, sandbox?: true}; the envelope's ``conversationId``
+#: is ``None`` and its ``occurredAt`` / ``publishedAt`` are rounded down to the start of the UTC hour. At most
+#: 20 per buyer, creator and UTC day reach an application (the buyer-interest summary still counts the rest).
+EVENT_BUYER_INTEREST: Final = "buyer.interest"
+EV_SIGNAL: Final = "signal"
+EV_CONTENT_ID: Final = "contentId"
+EV_SANDBOX: Final = "sandbox"
+#: openapi ``BuyerInterestSignal`` — what the buyer did (``creator_saved`` is reserved: nothing produces it
+#: yet). Open: ignore a word you do not know, new signals can be added within v1 (schemas.BuyerInterestSignal;
+#: tests pin the two equal).
+BUYER_INTEREST_SIGNALS: Final = (
+    "profile_viewed",
+    "followed",
+    "unfollowed",
+    "content_liked",
+    "comment_liked",
+    "content_saved",
+    "creator_saved",
+    "commented",
+)
+#: The signals about one of the creator's posts: simulateSandboxInterest requires ``contentId`` for them.
+BUYER_INTEREST_CONTENT_SIGNALS: Final = ("content_liked", "content_saved")
 
 #: A message's REAL status, in the REST DTO's own words: ``receipt`` sent | delivered | read (the fan
 #: client's delivery ACK / read watermark, never a realtime publish) and ``paid.purchased`` (the commerce

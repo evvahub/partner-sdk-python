@@ -1,7 +1,7 @@
 # Generated from the OpenAPI document of the EVVA Partner API. Do not edit.
 """One typed method per operation an application may call.
 
-Generated from the Partner API OpenAPI document 1.4.0 and AsyncAPI document 1.5.0.
+Generated from the Partner API OpenAPI document 1.5.0 and AsyncAPI document 1.6.0.
 
 ``client.operations.<snake_case(operationId)>(...)`` — path parameters positional, then the JSON
 body (``body=``, a ``schemas`` TypedDict), query parameters keyword-only. Every call goes through
@@ -32,7 +32,7 @@ from ..pagination import (
 
 
 class Operations:
-    """Every application operation, synchronous (256; see the module docstring)."""
+    """Every application operation, synchronous (260; see the module docstring)."""
 
     def __init__(self, transport: Transport) -> None:
         self._transport = transport
@@ -99,6 +99,35 @@ class Operations:
         )
 
     # ── Sandbox ────────────────────────────────────────────────────────────────────────────────────────────
+
+    def simulate_sandbox_interest(
+        self,
+        creator_id: str,
+        body: _s.SandboxSimulateRequest,
+        *,
+        idempotency_key: str | None = None,
+        headers: Headers = None,
+        request_id: str | None = None,
+        timeout: Timeout = None,
+    ) -> _s.SandboxSimulation:
+        """Simulate buyer interest — ``POST /partner/v1/sandbox/creators/{creatorId}/simulate/interest``;
+        scopes ``read:buyer_interest``.
+        """
+        return _t.cast(
+            "_s.SandboxSimulation",
+            self._transport.call(
+                "simulateSandboxInterest",
+                {"creator_id": creator_id},
+                None,
+                body,
+                CallOptions(
+                    idempotency_key=idempotency_key,
+                    request_id=request_id,
+                    timeout=timeout,
+                    headers=headers,
+                ),
+            ),
+        )
 
     def simulate_sandbox_message(
         self,
@@ -2337,6 +2366,113 @@ class Operations:
         )
 
     # ── Fans ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    def list_buyer_interest(
+        self,
+        creator_id: str,
+        *,
+        since: str | None = None,
+        signal: _s.BuyerInterestSignal | None = None,
+        cursor: str | None = None,
+        limit: int | None = None,
+        headers: Headers = None,
+        request_id: str | None = None,
+        timeout: Timeout = None,
+    ) -> _s.BuyerInterestPage:
+        """List buyer interest — ``GET /partner/v1/accounts/{creatorId}/buyer-interest``; scopes
+        ``read:buyer_interest``.
+        """
+        return _t.cast(
+            "_s.BuyerInterestPage",
+            self._transport.call(
+                "listBuyerInterest",
+                {"creator_id": creator_id},
+                {"since": since, "signal": signal, "cursor": cursor, "limit": limit},
+                None,
+                CallOptions(request_id=request_id, timeout=timeout, headers=headers),
+            ),
+        )
+
+    def iter_list_buyer_interest(
+        self,
+        creator_id: str,
+        *,
+        since: str | None = None,
+        signal: _s.BuyerInterestSignal | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        headers: Headers = None,
+        request_id: str | None = None,
+        timeout: Timeout = None,
+    ) -> Paginator[_s.BuyerInterestSummary]:
+        """Every ``items`` item of ``list_buyer_interest``, page after page (follows ``nextCursor`` into
+        ``cursor``).
+        """
+        def fetch(page_cursor: str | None) -> Page[_t.Any]:
+            return parse_page(
+                self.list_buyer_interest(
+                    creator_id,
+                    since=since,
+                    signal=signal,
+                    limit=limit,
+                    cursor=page_cursor,
+                    headers=headers,
+                    request_id=request_id,
+                    timeout=timeout,
+                ),
+                "items",
+                "nextCursor",
+            )
+
+        return Paginator(fetch, cursor)
+
+    def open_buyer_conversation(
+        self,
+        creator_id: str,
+        buyer_ref: str,
+        *,
+        headers: Headers = None,
+        request_id: str | None = None,
+        timeout: Timeout = None,
+    ) -> _s.BuyerConversationOpened:
+        """Open a conversation with a buyer — ``POST
+        /partner/v1/accounts/{creatorId}/buyers/{buyerRef}/conversation``; scopes ``read:buyer_interest``,
+        ``write:messages``; no Idempotency-Key in the spec: attempted once, never retried.
+        """
+        return _t.cast(
+            "_s.BuyerConversationOpened",
+            self._transport.call(
+                "openBuyerConversation",
+                {"creator_id": creator_id, "buyer_ref": buyer_ref},
+                None,
+                None,
+                CallOptions(request_id=request_id, timeout=timeout, headers=headers),
+            ),
+        )
+
+    def get_buyer_interest(
+        self,
+        creator_id: str,
+        buyer_ref: str,
+        *,
+        since: str | None = None,
+        headers: Headers = None,
+        request_id: str | None = None,
+        timeout: Timeout = None,
+    ) -> _s.BuyerInterestDetail:
+        """Get a buyer's interest — ``GET /partner/v1/accounts/{creatorId}/buyers/{buyerRef}/interest``;
+        scopes ``read:buyer_interest``.
+        """
+        return _t.cast(
+            "_s.BuyerInterestDetail",
+            self._transport.call(
+                "getBuyerInterest",
+                {"creator_id": creator_id, "buyer_ref": buyer_ref},
+                {"since": since},
+                None,
+                CallOptions(request_id=request_id, timeout=timeout, headers=headers),
+            ),
+        )
 
     def list_conversation_spend(
         self,
@@ -7471,7 +7607,7 @@ class Operations:
 
 
 class AsyncOperations:
-    """Every application operation, asyncio (256; see the module docstring)."""
+    """Every application operation, asyncio (260; see the module docstring)."""
 
     def __init__(self, transport: AsyncTransport) -> None:
         self._transport = transport
@@ -7538,6 +7674,35 @@ class AsyncOperations:
         )
 
     # ── Sandbox ────────────────────────────────────────────────────────────────────────────────────────────
+
+    async def simulate_sandbox_interest(
+        self,
+        creator_id: str,
+        body: _s.SandboxSimulateRequest,
+        *,
+        idempotency_key: str | None = None,
+        headers: Headers = None,
+        request_id: str | None = None,
+        timeout: Timeout = None,
+    ) -> _s.SandboxSimulation:
+        """Simulate buyer interest — ``POST /partner/v1/sandbox/creators/{creatorId}/simulate/interest``;
+        scopes ``read:buyer_interest``.
+        """
+        return _t.cast(
+            "_s.SandboxSimulation",
+            await self._transport.call(
+                "simulateSandboxInterest",
+                {"creator_id": creator_id},
+                None,
+                body,
+                CallOptions(
+                    idempotency_key=idempotency_key,
+                    request_id=request_id,
+                    timeout=timeout,
+                    headers=headers,
+                ),
+            ),
+        )
 
     async def simulate_sandbox_message(
         self,
@@ -9776,6 +9941,113 @@ class AsyncOperations:
         )
 
     # ── Fans ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    async def list_buyer_interest(
+        self,
+        creator_id: str,
+        *,
+        since: str | None = None,
+        signal: _s.BuyerInterestSignal | None = None,
+        cursor: str | None = None,
+        limit: int | None = None,
+        headers: Headers = None,
+        request_id: str | None = None,
+        timeout: Timeout = None,
+    ) -> _s.BuyerInterestPage:
+        """List buyer interest — ``GET /partner/v1/accounts/{creatorId}/buyer-interest``; scopes
+        ``read:buyer_interest``.
+        """
+        return _t.cast(
+            "_s.BuyerInterestPage",
+            await self._transport.call(
+                "listBuyerInterest",
+                {"creator_id": creator_id},
+                {"since": since, "signal": signal, "cursor": cursor, "limit": limit},
+                None,
+                CallOptions(request_id=request_id, timeout=timeout, headers=headers),
+            ),
+        )
+
+    def iter_list_buyer_interest(
+        self,
+        creator_id: str,
+        *,
+        since: str | None = None,
+        signal: _s.BuyerInterestSignal | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+        headers: Headers = None,
+        request_id: str | None = None,
+        timeout: Timeout = None,
+    ) -> AsyncPaginator[_s.BuyerInterestSummary]:
+        """Every ``items`` item of ``list_buyer_interest``, page after page (follows ``nextCursor`` into
+        ``cursor``).
+        """
+        async def fetch(page_cursor: str | None) -> Page[_t.Any]:
+            return parse_page(
+                await self.list_buyer_interest(
+                    creator_id,
+                    since=since,
+                    signal=signal,
+                    limit=limit,
+                    cursor=page_cursor,
+                    headers=headers,
+                    request_id=request_id,
+                    timeout=timeout,
+                ),
+                "items",
+                "nextCursor",
+            )
+
+        return AsyncPaginator(fetch, cursor)
+
+    async def open_buyer_conversation(
+        self,
+        creator_id: str,
+        buyer_ref: str,
+        *,
+        headers: Headers = None,
+        request_id: str | None = None,
+        timeout: Timeout = None,
+    ) -> _s.BuyerConversationOpened:
+        """Open a conversation with a buyer — ``POST
+        /partner/v1/accounts/{creatorId}/buyers/{buyerRef}/conversation``; scopes ``read:buyer_interest``,
+        ``write:messages``; no Idempotency-Key in the spec: attempted once, never retried.
+        """
+        return _t.cast(
+            "_s.BuyerConversationOpened",
+            await self._transport.call(
+                "openBuyerConversation",
+                {"creator_id": creator_id, "buyer_ref": buyer_ref},
+                None,
+                None,
+                CallOptions(request_id=request_id, timeout=timeout, headers=headers),
+            ),
+        )
+
+    async def get_buyer_interest(
+        self,
+        creator_id: str,
+        buyer_ref: str,
+        *,
+        since: str | None = None,
+        headers: Headers = None,
+        request_id: str | None = None,
+        timeout: Timeout = None,
+    ) -> _s.BuyerInterestDetail:
+        """Get a buyer's interest — ``GET /partner/v1/accounts/{creatorId}/buyers/{buyerRef}/interest``;
+        scopes ``read:buyer_interest``.
+        """
+        return _t.cast(
+            "_s.BuyerInterestDetail",
+            await self._transport.call(
+                "getBuyerInterest",
+                {"creator_id": creator_id, "buyer_ref": buyer_ref},
+                {"since": since},
+                None,
+                CallOptions(request_id=request_id, timeout=timeout, headers=headers),
+            ),
+        )
 
     async def list_conversation_spend(
         self,

@@ -453,9 +453,9 @@ class RealtimeClient:
                     code=code,
                 )
             if code == "SUBSCRIPTION_LIMIT_EXCEEDED":
-                # The application already holds its maximum number of concurrent connections; the server closes
-                # 1001 (retryable) after this frame. ``retryAfterSeconds`` is a FLOOR for the reconnect, like a
-                # refused upgrade's Retry-After (rule 12); the resume request is kept.
+                # The application already holds its maximum number of concurrent connections; the server
+                # closes 1001 (retryable) after this frame. ``retryAfterSeconds`` is a FLOOR for the
+                # reconnect, like a refused upgrade's Retry-After (rule 12); the resume request is kept.
                 hinted = reply.payload.get("retryAfterSeconds")
                 retry_after = (
                     float(hinted)

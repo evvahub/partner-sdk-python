@@ -8,6 +8,7 @@ from typing import Any, cast
 
 from .. import contract
 from ..errors import EvvaError
+from ..models import BuyerInterestEventData, buyer_interest_of
 
 
 class EventParseError(EvvaError):
@@ -44,10 +45,18 @@ class Event:
     @property
     def buyer_ref(self) -> str | None:
         """``data.buyerRef`` — THIS application's pairwise pseudonym of the buyer: stable across
-        tokens, reconnects and replays, identical on REST, the feed, realtime and webhooks; ``None`` when the
-        event names no conversation (access events carry none)."""
+        tokens, reconnects and replays, identical on REST, the feed, realtime and webhooks;
+        ``buyer.interest``, ``subscriber.*`` and ``comment.*`` carry it even without a conversation. ``None``
+        when the event names no buyer (access events carry none)."""
         value = self.data.get(contract.EV_BUYER_REF)
         return value if isinstance(value, str) and value else None
+
+    @property
+    def buyer_interest(self) -> BuyerInterestEventData | None:
+        """``data`` of a ``buyer.interest`` event, typed (``signal``, ``contentId``, ``buyerRef``,
+        ``sandbox``), else ``None``. Pass ``buyerRef`` to ``client.buyer_interest.get`` or
+        ``open_conversation``."""
+        return buyer_interest_of(self.type, self.data)
 
     @property
     def message_status(self) -> str | None:

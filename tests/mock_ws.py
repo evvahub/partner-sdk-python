@@ -127,8 +127,8 @@ class MockRealtimeServer:
         #: HTTP refusals of the next upgrades, consumed one per attempt: ``(status, headers)`` (503 +
         #: Retry-After when the realtime capacity is full). Empty = accept.
         self.upgrade_refusals: list[tuple[int, dict[str, str]]] = []
-        #: ``retryAfterSeconds`` of the next hellos refused as SUBSCRIPTION_LIMIT_EXCEEDED (then close 1001), as the
-        #: live server answers when the application already holds its maximum number of connections.
+        #: ``retryAfterSeconds`` of the next hellos refused as SUBSCRIPTION_LIMIT_EXCEEDED (then close 1001),
+        #: as the live server answers when the application already holds its maximum number of connections.
         self.hello_limit_refusals: list[int] = []
         self.upgrade_attempts = 0
         self._server: Server | None = None

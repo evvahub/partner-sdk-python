@@ -43,6 +43,18 @@ Account: TypeAlias = _s.Account
 Application: TypeAlias = _s.ApplicationMe
 Capabilities: TypeAlias = _s.Capabilities
 FetchGrant: TypeAlias = _s.MediaFetchGrant
+#: Buyer interest (``read:buyer_interest``): one buyer's summary over the window (``listBuyerInterest`` items
+#: and ``getBuyerInterest``'s ``interest``), the detail with a count per UTC day and signal, and what
+#: ``openBuyerConversation`` answers.
+BuyerInterestSummary: TypeAlias = _s.BuyerInterestSummary
+BuyerInterestDetail: TypeAlias = _s.BuyerInterestDetail
+BuyerConversationOpened: TypeAlias = _s.BuyerConversationOpened
+SandboxSimulation: TypeAlias = _s.SandboxSimulation
+#: ``contract.BUYER_INTEREST_SIGNALS`` as a type (openapi ``BuyerInterestSignal``) — open: a word you do not
+#: know may still arrive on an event; ignore it.
+BuyerInterestSignal: TypeAlias = _s.BuyerInterestSignal
+#: ``contract.BUYER_CONTACT_REFUSALS`` as a type (openapi ``BuyerContactRefusal``).
+BuyerContactRefusal: TypeAlias = _s.BuyerContactRefusal
 
 
 def application_id_of(me: Mapping[str, Any]) -> str | None:
@@ -167,3 +179,49 @@ class PpvPurchasedEventData(TypedDict, total=False):
     conversationId: str
     purchasedAt: str
     buyerRef: str | None
+
+
+class BuyerInterestEventData(TypedDict, total=False):
+    """``data`` of ``buyer.interest`` (scope ``read:buyer_interest``): a buyer showed interest in the creator.
+
+    ``signal`` is one of ``contract.BUYER_INTEREST_SIGNALS`` (ignore a word you do not know); ``contentId``
+    the creator's post a like, save or comment is about, else ``None``; ``buyerRef`` this application's
+    pairwise pseudonym of the buyer (the ``{buyerRef}`` of ``getBuyerInterest`` / ``openBuyerConversation``);
+    ``sandbox`` is present (``True``) only for a synthetic sandbox creator. The envelope names no
+    conversation and its instants are rounded down to the start of the UTC hour.
+    """
+
+    signal: str
+    contentId: str | None
+    buyerRef: str | None
+    sandbox: Literal[True]
+
+
+def buyer_interest_of(event_type: str, data: Mapping[str, Any]) -> BuyerInterestEventData | None:
+    """``data`` typed as :class:`BuyerInterestEventData` when ``event_type`` is ``buyer.interest`` and it
+    names a signal, else ``None``. Only the four documented fields are kept (well-typed ones only), so a
+    later additive field never changes what a caller reads here — ``Event.data`` keeps everything."""
+    if event_type != contract.EVENT_BUYER_INTEREST:
+        return None
+    signal = data.get(contract.EV_SIGNAL)
+    if not isinstance(signal, str) or not signal:
+        return None
+    out: BuyerInterestEventData = {"signal": signal}
+    content_id = data.get(contract.EV_CONTENT_ID)
+    out["contentId"] = content_id if isinstance(content_id, str) and content_id else None
+    buyer_ref = data.get(contract.EV_BUYER_REF)
+    out["buyerRef"] = buyer_ref if isinstance(buyer_ref, str) and buyer_ref else None
+    if data.get(contract.EV_SANDBOX) is True:
+        out["sandbox"] = True
+    return out
+
+
+def contact_refusal_of(summary: Mapping[str, Any]) -> str | None:
+    """Why opening a first conversation with this buyer would be refused now (``contact.reason`` of a
+    ``BuyerInterestSummary``: one of ``contract.BUYER_CONTACT_REFUSALS``, any other word passed through), or
+    ``None`` when ``contact.eligible`` is true."""
+    contact = summary.get("contact")
+    if not isinstance(contact, Mapping) or contact.get("eligible") is True:
+        return None
+    reason = contact.get("reason")
+    return reason if isinstance(reason, str) and reason else None

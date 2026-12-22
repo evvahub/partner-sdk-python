@@ -648,7 +648,8 @@ async def test_a_hello_over_the_connection_limit_waits_retry_after_seconds_with_
     rt_server: MockRealtimeServer,
 ) -> None:
     """SUBSCRIPTION_LIMIT_EXCEEDED with ``retryAfterSeconds``, then close 1001: retried (never fatal, never an
-    authentication failure), the hint honoured as a floor plus one jittered base step, the same resume presented."""
+    authentication failure), the hint honoured as a floor plus one jittered base step, the same resume
+    presented."""
 
     async def first(conn: Conn) -> None:
         await conn.send_event(CH, 1, {"eventId": "evt_1", "type": "t", "cursor": "c1.a.t"})
@@ -665,8 +666,9 @@ async def test_a_hello_over_the_connection_limit_waits_retry_after_seconds_with_
     await stop(client, task)
 
     assert tokens.invalidated == []
-    assert [s for s in sleeps if s >= 2.0] and all(2.0 <= s <= 2.5 for s in sleeps if s >= 2.0)
-    old, _refused, new = rt_server.connections
+    assert [s for s in sleeps if s >= 2.0]
+    assert all(2.0 <= s <= 2.5 for s in sleeps if s >= 2.0)
+    _old, _refused, new = rt_server.connections
     assert new.hello is not None
     assert new.hello["payload"]["resume"]["cursors"] == [{"channel": CH, "seq": 1, "cursor": "c1.a.t"}]
 

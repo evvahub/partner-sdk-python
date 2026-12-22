@@ -1,7 +1,7 @@
 # Generated from the OpenAPI and AsyncAPI documents of the EVVA Partner API. Do not edit.
 """The Partner API schemas as typed dictionaries — every schema an offered operation or event uses.
 
-Generated from the Partner API OpenAPI document 1.4.0 and AsyncAPI document 1.5.0.
+Generated from the Partner API OpenAPI document 1.5.0 and AsyncAPI document 1.6.0.
 
 Names are the documents' own schema names; an inline object is
 named after its parent and field (``DirectMessageLifetime``). Typing only: nothing is validated at
@@ -129,6 +129,7 @@ ApplicationScope: _t.TypeAlias = _t.Literal[
     "money:storefront",
     "delete:storefront_link",
     "delete:comments",
+    "read:buyer_interest",
 ]
 #: The scopes an integration application may be allowed and granted. A grant never exceeds the creator's
 #: consent link.
@@ -228,6 +229,21 @@ class SandboxSimulateRequest(_t.TypedDict):
     conversationId: _t.NotRequired[str]
     messageId: _t.NotRequired[str]
     text: _t.NotRequired[str]
+    signal: _t.NotRequired[BuyerInterestSignal]
+    contentId: _t.NotRequired[str | None]
+
+
+BuyerInterestSignal: _t.TypeAlias = _t.Literal[
+    "profile_viewed",
+    "followed",
+    "unfollowed",
+    "content_liked",
+    "comment_liked",
+    "content_saved",
+    "creator_saved",
+    "commented",
+]
+#: What the buyer did. Ignore a value you do not know: new signals can be added within v1.
 
 
 class SandboxSimulation(_t.TypedDict):
@@ -239,7 +255,14 @@ class SandboxSimulation(_t.TypedDict):
     messageId: str | None
 
 
-SandboxSimulationKind: _t.TypeAlias = _t.Literal["message", "ppv-unlock", "tip", "subscription", "order"]
+SandboxSimulationKind: _t.TypeAlias = _t.Literal[
+    "message",
+    "ppv-unlock",
+    "tip",
+    "subscription",
+    "order",
+    "interest",
+]
 
 
 class SandboxSimulationEventsItem(_t.TypedDict):
@@ -323,6 +346,7 @@ IntegrationEventType: _t.TypeAlias = _t.Literal[
     "approval.requested",
     "approval.decided",
     "webhook.endpoint_unreachable",
+    "buyer.interest",
 ]
 #: The v1 event types, shared by realtime, the event feed and webhooks. Some listed types are reserved:
 #: nothing produces them yet, and they are never published.
@@ -1475,6 +1499,68 @@ MessageAutomationHistorySendsItemSuppressedReason: _t.TypeAlias = _t.Literal[
     "FAN_REPLIED",
     "BLOCKED",
 ]
+
+
+class BuyerInterestPage(_t.TypedDict):
+    items: list[BuyerInterestSummary]
+    nextCursor: str | None
+
+
+class BuyerInterestSummary(_t.TypedDict):
+    """One buyer's interest in the creator over the window. It never carries an account id, a handle, a
+    display name or an email, and every instant is rounded down to the start of its UTC hour.
+    """
+
+    buyerRef: str | None
+    fanRef: str | None
+    firstSeenAt: str
+    lastSeenAt: str
+    signals: dict[str, BuyerInterestSignalCount]
+    isFollower: bool
+    isSubscriber: bool
+    conversationId: str | None
+    contact: BuyerInterestContact
+    sandbox: _t.NotRequired[_t.Literal[True]]
+
+
+class BuyerInterestSignalCount(_t.TypedDict):
+    count: int
+    lastAt: str
+
+
+class BuyerInterestContact(_t.TypedDict):
+    """Whether a first conversation with this buyer would be accepted now, and if not, why."""
+
+    eligible: bool
+    reason: BuyerContactRefusal | None
+
+
+BuyerContactRefusal: _t.TypeAlias = _t.Literal[
+    "NO_RECENT_INTEREST",
+    "ACTIVITY_SHARING_OFF",
+    "BLOCKED",
+    "MUTED",
+    "PROMOTIONAL_OPT_OUT",
+]
+#: Why a buyer may not be contacted first. The buyer's own choices are checked first, then the window.
+
+
+class BuyerConversationOpened(_t.TypedDict):
+    conversationId: str
+    opened: bool
+    coldContact: bool
+
+
+class BuyerInterestDetail(_t.TypedDict):
+    interest: BuyerInterestSummary
+    days: list[BuyerInterestDay]
+
+
+class BuyerInterestDay(_t.TypedDict):
+    day: str
+    signal: BuyerInterestSignal
+    count: int
+    lastAt: str
 
 
 class ListConversationSpendResponse(_t.TypedDict):
@@ -3450,7 +3536,16 @@ __all__ = [
     "BulkMessagesRequestItemsItem",
     "BulkMessagesResult",
     "BulkMessagesResultItemsItem",
+    "BuyerContactRefusal",
     "BuyerContext",
+    "BuyerConversationOpened",
+    "BuyerInterestContact",
+    "BuyerInterestDay",
+    "BuyerInterestDetail",
+    "BuyerInterestPage",
+    "BuyerInterestSignal",
+    "BuyerInterestSignalCount",
+    "BuyerInterestSummary",
     "Capabilities",
     "CapabilitiesAuthentication",
     "CapabilitiesAuthenticationClientAuthMethodsItem",

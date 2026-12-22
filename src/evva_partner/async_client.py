@@ -16,7 +16,7 @@ import builtins
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
@@ -64,6 +64,9 @@ from .models import (
     Account,
     Application,
     Authorship,
+    BuyerConversationOpened,
+    BuyerInterestDetail,
+    BuyerInterestSummary,
     Capabilities,
     Conversation,
     FetchGrant,
@@ -72,6 +75,7 @@ from .models import (
     MediaAsset,
     Message,
     MessageStatus,
+    SandboxSimulation,
 )
 from .pagination import AsyncOffsetPaginator, AsyncPaginator, Page, parse_page
 from .retry import RetryPolicy, is_retry_eligible
@@ -162,6 +166,7 @@ class AsyncEvvaPartnerClient:
         self.paid_messages = PaidMessages(self)
         self.subscribers = Subscribers(self)
         self.fan_lists = FanLists(self)
+        self.buyer_interest = BuyerInterest(self)
         self.media = Media(self)
         self.mass_messages = MassMessages(self)
         self.content = Content(self)
@@ -170,6 +175,7 @@ class AsyncEvvaPartnerClient:
         self.leases = Leases(self)
         self.events = Events(self)
         self.bulk = Bulk(self)
+        self.sandbox = Sandbox(self)
         #: EVERY operation an application may call (all of openapi.yaml's operations open to applications),
         #: one typed method each — generated from the spec (scripts/generate_contract.py). The
         #: resources above are the hand-written helpers for the common flows; both send through the same
@@ -781,6 +787,77 @@ class FanLists(_Resource):
         )
 
 
+class BuyerInterest(_Resource):
+    """Buyers who showed interest in a creator, and the first contact (scope ``read:buyer_interest``).
+
+    Interest is a signed-in buyer opening the creator's profile, following or unfollowing, liking a post or a
+    comment, saving a post or commenting (``contract.BUYER_INTEREST_SIGNALS``); each buyer is named by this
+    application's pairwise ``buyerRef`` — the same value the ``buyer.interest`` event carries
+    (:attr:`Event.buyer_interest <evva_partner.Event.buyer_interest>`). A buyer who turned off sharing their
+    activity is never listed. Every instant is rounded down to the start of its UTC hour.
+    """
+
+    async def list(
+        self,
+        creator_id: str,
+        *,
+        since: datetime | date | str | None = None,
+        signal: str | None = None,
+        cursor: str | None = None,
+        limit: int | None = None,
+    ) -> Page[BuyerInterestSummary]:
+        """One page of buyer summaries, newest interest first (``listBuyerInterest``).
+
+        ``since`` starts the window (an aware ``datetime``, a ``date`` or the API's string; at most 30 days
+        back, 7 by default); ``signal`` keeps only buyers with that signal and counts it alone; ``limit`` is
+        1-100 (50 by default). A page can be short, even empty, while ``next_cursor`` is set: keep reading
+        (:meth:`iter` does). Each summary's ``contact`` says beforehand whether :meth:`open_conversation`
+        would be accepted.
+        """
+        return await self._c._page(
+            ops.buyer_interest_list(creator_id, since=since, signal=signal, cursor=cursor, limit=limit),
+            contract.F_ITEMS,
+        )
+
+    def iter(
+        self,
+        creator_id: str,
+        *,
+        since: datetime | date | str | None = None,
+        signal: str | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
+    ) -> AsyncPaginator[BuyerInterestSummary]:
+        """Every buyer summary of the window, across pages (follows ``nextCursor`` until it is ``None``)."""
+        return AsyncPaginator(
+            lambda c: self.list(creator_id, since=since, signal=signal, cursor=c, limit=limit), cursor
+        )
+
+    async def get(
+        self, creator_id: str, buyer_ref: str, *, since: datetime | date | str | None = None
+    ) -> BuyerInterestDetail:
+        """One buyer's interest (``getBuyerInterest``): ``{interest, days}`` — the summary plus a count per
+        UTC day and signal, newest day first. A buyer the reference does not resolve to, who turned off
+        sharing their activity or showed no interest in the window is ``NotFoundError`` alike."""
+        op = ops.buyer_interest_get(creator_id, buyer_ref, since=since)
+        return cast(BuyerInterestDetail, await self._c._call(op))
+
+    async def open_conversation(self, creator_id: str, buyer_ref: str) -> BuyerConversationOpened:
+        """Open the creator's first conversation with a buyer who recently showed interest
+        (``openBuyerConversation``; scopes ``read:buyer_interest`` and ``write:messages``).
+
+        Answers ``{conversationId, opened, coldContact}``; an existing conversation comes back with both
+        flags ``False`` and uses no daily limit. Opening sends nothing: send the first message with
+        ``client.messages.send_text`` (every rule of an ordinary send applies). Attempted once, never retried
+        (no ``Idempotency-Key``; repeating it returns the same conversation). Refusals — nothing was opened:
+        :class:`~evva_partner.ConflictError` ``409 BUYER_NOT_CONTACTABLE`` (``reason``, one of
+        ``contract.BUYER_CONTACT_REFUSALS``) and :class:`~evva_partner.RateLimitedError`
+        ``429 COLD_CONTACT_LIMIT_REACHED`` (``retry_after``).
+        """
+        op = ops.buyer_conversation_open(creator_id, buyer_ref)
+        return cast(BuyerConversationOpened, await self._c._call(op))
+
+
 class Media(_Resource):
     async def list_assets(
         self,
@@ -1316,6 +1393,35 @@ class Bulk(_Resource):
         return cast(
             JSONObject, await self._c._call(ops.bulk_messages(items), idempotency_key=idempotency_key)
         )
+
+
+class Sandbox(_Resource):
+    """The sandbox world: a SANDBOX application makes a synthetic fan act for one of its agency's sandbox
+    creators. Every event a simulation records carries ``data.sandbox: true``; nothing is charged or written.
+    The other simulations are ``client.operations.simulate_sandbox_*``.
+    """
+
+    async def simulate_interest(
+        self,
+        creator_id: str,
+        signal: str,
+        *,
+        content_id: str | None = None,
+        conversation_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> SandboxSimulation:
+        """A synthetic fan shows interest (``simulateSandboxInterest``; scope ``read:buyer_interest``).
+
+        Records the same ``buyer.interest`` event the real act does (``commented`` also ``comment.created``)
+        and counts it in the buyer-interest summary. ``content_id`` names one of the creator's posts —
+        required for ``content_liked`` / ``content_saved``; ``conversation_id`` names an existing synthetic
+        fan (without it a new one acts). Keyed (``idempotency_key`` or a generated one): a retry records
+        nothing twice.
+        """
+        op = ops.sandbox_simulate_interest(
+            creator_id, signal=signal, content_id=content_id, conversation_id=conversation_id
+        )
+        return cast(SandboxSimulation, await self._c._call(op, idempotency_key=idempotency_key))
 
 
 class Waits(_Resource):

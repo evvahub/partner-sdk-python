@@ -15,7 +15,7 @@ Hierarchy::
     │   ├── PermissionDeniedError     403 (the spec's "PermissionError"; renamed so it does not shadow
     │   │                             Python's built-in ``PermissionError``)
     │   ├── NotFoundError             404
-    │   ├── ConflictError             409
+    │   ├── ConflictError             409 (``reason``: ``details.reason``, e.g. BUYER_NOT_CONTACTABLE's)
     │   │   ├── IdempotencyConflictError   409 IDEMPOTENCY_KEY_REUSED / IDEMPOTENCY_IN_PROGRESS
     │   │   ├── LeaseHeldError             409 LEASE_HELD (``retry_after``)
     │   │   ├── StaleFencingTokenError     409 STALE_FENCING_TOKEN
@@ -168,7 +168,21 @@ class NotFoundError(ApiError):
 
 
 class ConflictError(ApiError):
-    """409: the request conflicts with current state (stale lease, conditional send, ...)."""
+    """409: the request conflicts with current state (stale lease, conditional send, ...).
+
+    ``openBuyerConversation``'s ``409 BUYER_NOT_CONTACTABLE`` (the buyer may not be contacted first; nothing
+    was opened) is a plain ``ConflictError`` — the four official SDKs raise the same error kind for it — whose
+    :attr:`reason` says why.
+    """
+
+    @property
+    def reason(self) -> str | None:
+        """``details.reason`` of the 409, when the API sends one: for ``BUYER_NOT_CONTACTABLE`` one of
+        ``contract.BUYER_CONTACT_REFUSALS`` (``NO_RECENT_INTEREST``, ``ACTIVITY_SHARING_OFF``, ``BLOCKED``,
+        ``MUTED``, ``PROMOTIONAL_OPT_OUT``; any other word passes through), else ``None``."""
+        details = self.details
+        value = details.get(contract.E_DETAILS_REASON) if isinstance(details, Mapping) else None
+        return value if isinstance(value, str) and value else None
 
 
 class IdempotencyConflictError(ConflictError):
@@ -219,8 +233,10 @@ class RateLimitedError(ApiError):
     """429: slow down. ``retry_after`` is the server's ``Retry-After`` in seconds, when present.
 
     ``code`` says which family refused (``RATE_LIMIT_EXCEEDED`` the request limiters, ``TOO_MANY_MESSAGES``
-    the DM send limits) and :attr:`level` whose quota it was (``details.level``: ``conversation``, ``sender``,
-    ``creator``, ``application``, ``agency``, ``platform``). Quotas scale with the agency and are set in
+    the DM send limits, ``COLD_CONTACT_LIMIT_REACHED`` a daily first-contact limit of
+    ``openBuyerConversation`` — nothing was opened, and that call is never retried) and :attr:`level` whose
+    quota it was (``details.level``: ``conversation``, ``sender``, ``creator``, ``application``, ``agency``,
+    ``platform``). Quotas scale with the agency and are set in
     platform settings: a 429 is temporary, never a block — the SDK retries safe and keyed calls after
     ``Retry-After`` by itself; an exhausted retry budget surfaces here.
     """

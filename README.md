@@ -84,7 +84,7 @@ asyncio.run(main())
 | Idempotency | An operation whose API contract declares `Idempotency-Key` (sends, paid messages, bulk sends, mass messages, content, marketplace money actions, …) gets a UUID v4 key, reused by its retries; pass `idempotency_key=` when *your* operation can be re-issued after a crash (for example `f"reply-{event.event_id}"`) so the server recognises the repeat. A mutation without one (lease acquire/renew/release, handoff, mark-read, uploads, …) is attempted once and never retried. |
 | Approvals | A sensitive operation (deletes, prices and financial commitments, blocks, reports, view-once, fulfilment, paid AI jobs) may answer `202 APPROVAL_REQUIRED`: nothing was done. The SDK raises `ApprovalRequiredError` (`approval_id`, `approval_status`, `reason`, `expires_at`) and never retries it. Once a person in the agency approved it (your application sees `approval.decided` on the event feed), send the SAME call again with `approval_id=` (header `Partner-Approval-Id`) and the same `idempotency_key`: the approval covers exactly that request and is used once. Some operations are gated as a whole, others only when a call sets certain fields (a price, view-once, an expiry); `contract.OPERATION_SPECS_BY_ID[op].approval` / `.approval_fields` say which. A refused re-send is an `ApiError` with `APPROVAL_MISMATCH`, `APPROVAL_DECLINED`, `APPROVAL_INVALID` (403) or `APPROVAL_PENDING`, `APPROVAL_EXPIRED`, `APPROVAL_CONSUMED` (409). |
 | Rate limits | `RateLimitedError` (`429`) with `retry_after` and `level` — whose limit refused: `conversation`, `sender`, `creator`, `application`, `agency` or `platform`. Limits are temporary: the SDK waits and retries safe and keyed calls by itself; if you keep hitting them, slow your own loop down. |
-| Errors | `AuthError` 401, `PermissionDeniedError` 403, `NotFoundError` 404, `ConflictError` 409 (`IdempotencyConflictError`, `LeaseHeldError`, `StaleFencingTokenError`, `ConversationAdvancedError`, `AutomationPausedError`), `CursorExpiredError` / `WebhooksMovedError` 410, `RateLimitedError` 429, `ServerError` 5xx, `BadRequestError`, `NetworkError`, `UploadError`, `LeaseLostError`, `RealtimeError`, `WebhookVerificationError`. API errors carry `status`, `code`, `message`, `details`, `request_id`. |
+| Errors | `AuthError` 401, `PermissionDeniedError` 403, `NotFoundError` 404, `ConflictError` 409 (`IdempotencyConflictError`, `LeaseHeldError`, `StaleFencingTokenError`, `ConversationAdvancedError`, `AutomationPausedError`; `reason` = `details.reason`), `CursorExpiredError` / `WebhooksMovedError` 410, `RateLimitedError` 429, `ServerError` 5xx, `BadRequestError`, `NetworkError`, `UploadError`, `LeaseLostError`, `RealtimeError`, `WebhookVerificationError`. API errors carry `status`, `code`, `message`, `details`, `request_id`. |
 | Observability | `User-Agent: evva-partner-sdk-python/<version>`; one `X-Request-Id` (UUID) per logical call, reused by its retries, surfaced on errors. Logger `evva_partner`; nothing logged contains a secret, token, signature or presigned URL query. |
 | Pagination | `list(...)` returns one `Page`; `iter(...)` walks every page; every paged operation also has `client.operations.iter_<name>` — cursor-paged (`cursor` / `before` / `after`, following `nextCursor` / `newer`) and offset-paged (`skip` + `take`) alike. |
 | Media | `client.media.upload(creator_id, source, mime_type=…)`: create → PUT the bytes straight to storage (never through the API, never with your token) → finalize. `resumable=True` lets a large file use a multipart session. |
@@ -118,12 +118,15 @@ the SDK sets itself (`Authorization`, `Idempotency-Key`, `Partner-Approval-Id`, 
 `client.messages.list|iter_history(...)`, `.iter_after(..., cursor=)`, `.send_text(...)`, `.send_media(...)`, `.edit(...)`,
 `.retract(...)`, `.status(...)` · `client.paid_messages.send(..., price_minor=500, media=[...])`, `.quote(...)` ·
 `client.subscribers.list|iter(creator_id, skip=, take=)`, `client.fan_lists.list|get` ·
+`client.buyer_interest.list|iter(creator_id, since=, signal=, cursor=, limit=)`, `.get(creator_id, buyer_ref, since=)`,
+`.open_conversation(creator_id, buyer_ref)` ·
 `client.media.list_assets|iter_assets(creator_id, skip=, take=, library=, kind=)`, `.upload(...)`, `.fetch_grant(..., role=)`, `.download(..., role=)` ·
 `client.content.list|create|update|attach_media` · `client.profile.get|update` ·
 `client.mass_messages.list|create|queue|cancel` ·
 `client.automations.list|get|put|delete|history|get_ice_breaker|put_ice_breaker` ·
 `client.leases.hold|get|acquire|renew|release|handoff|observe|token_for` ·
 `client.events.list|get_checkpoint|save_checkpoint` · `client.bulk.send_messages([...])` (≤ 100) ·
+`client.sandbox.simulate_interest(creator_id, signal, content_id=, conversation_id=)` ·
 `client.waits.*` (below) · `client.request(method, path, ...)` for anything else.
 
 A helper sends only the query parameters the API description declares for its operation: offset-paged lists
@@ -145,6 +148,39 @@ client.messages.send_text(creator_id, conversation_id, "On it!", authorship="HUM
 `message.sent`, `message.delivered`, `message.read` and `ppv.purchased` carry the same words (`event.message_status`).
 A buyer is named only by your application's own pseudonym (`buyerRef` / `senderBuyerRef`, `event.buyer_ref`): stable,
 the same on every transport, never a global id.
+
+**Buyer interest.** With the scope `read:buyer_interest` (never part of a creator's default consent) your application
+sees which buyers showed interest in a creator — a signed-in profile view, a follow or unfollow, a like of a post or a
+comment, a saved post, a comment — so it can reach out to them. `client.buyer_interest.iter(creator_id, since=…,
+signal=…)` lists one summary per buyer (newest interest first, at most 30 days back, 7 by default), each with
+`signals` (count and last time per signal), `isFollower`, `isSubscriber`, `conversationId` and `contact` — whether a
+first conversation would be accepted now (`contact_refusal_of(summary)` reads the reason). `.get(creator_id,
+buyer_ref)` adds a count per day and signal. The same buyers arrive as `buyer.interest` events
+(`event.buyer_interest`: `signal`, `contentId`, `buyerRef`), named by the same `buyerRef`. Every instant is rounded
+down to the start of its UTC hour, and a buyer who turned off sharing their activity is never shown.
+
+```python
+from evva_partner import ConflictError, RateLimitedError
+
+for buyer in client.buyer_interest.iter(creator_id, signal="content_liked"):
+    if buyer["conversationId"] is None and buyer["contact"]["eligible"]:
+        try:
+            opened = client.buyer_interest.open_conversation(creator_id, buyer["buyerRef"])
+        except ConflictError as refused:  # 409 BUYER_NOT_CONTACTABLE, nothing opened
+            print("not contactable:", refused.reason)  # e.g. PROMOTIONAL_OPT_OUT
+            continue
+        except RateLimitedError as limited:  # 429 COLD_CONTACT_LIMIT_REACHED: a daily first-contact limit
+            print(limited.code, "- retry after", limited.retry_after, "s")
+            break
+        client.messages.send_text(creator_id, opened["conversationId"], "Thanks for the like!")
+```
+
+`open_conversation` (scopes `read:buyer_interest` and `write:messages`) opens the creator's first conversation with
+a buyer whose last interest is recent (14 days by default) and sends nothing; the first message goes through every
+rule of an ordinary send. An existing conversation comes back with `opened: False` and uses no daily limit. New
+first contacts count against a daily limit per creator and one per agency; the call has no `Idempotency-Key`, so the
+SDK attempts it once and never retries it. In the sandbox, `client.sandbox.simulate_interest(creator_id,
+"content_liked", content_id=post_id)` records a synthetic `buyer.interest` (with `data.sandbox: true`).
 
 **Conversation leases.** `with client.leases.hold(creator_id, conversation_id) as held:` (`async with` on the async
 client) holds ONE conversation while your automation answers it — 60 s by default (15–300 s), renewed in the

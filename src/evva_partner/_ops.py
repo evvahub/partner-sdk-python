@@ -13,7 +13,7 @@ import base64
 import hashlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -481,6 +481,91 @@ def fan_list_get(creator_id: str, list_key: str, *, cursor: str | None, limit: i
         list_key=list_key,
         params=_params(**{contract.Q_CURSOR: cursor, contract.Q_TAKE: _limit(limit)}),
     )
+
+
+# ── buyer interest ─────────────────────────────────────────────────────────────────────────────────
+
+
+def _since(since: datetime | date | str | None) -> str | None:
+    """listBuyerInterest / getBuyerInterest ``since``: an instant (a timezone-aware ``datetime``, sent as the
+    canonical instant), a calendar day (a ``date``, sent ``YYYY-MM-DD``: counted from the start of its UTC
+    day) or the string as given. At most 30 days back — the server checks the window (400
+    ``INVALID_REQUEST``)."""
+    if since is None:
+        return None
+    if isinstance(since, datetime):
+        return instant(since)
+    if isinstance(since, date):
+        return since.isoformat()
+    return _nonempty("since", since)
+
+
+def _signal(signal: str | None) -> str | None:
+    # Not checked against contract.BUYER_INTEREST_SIGNALS: the vocabulary is open within v1, the server
+    # refuses a word it does not know (400 INVALID_REQUEST).
+    return None if signal is None else _nonempty("signal", signal)
+
+
+def _interest_limit(limit: int | None) -> int | None:
+    checked = _limit(limit)
+    if checked is not None and checked > contract.BUYER_INTEREST_MAX_LIMIT:
+        raise ValueError(f"limit must be between 1 and {contract.BUYER_INTEREST_MAX_LIMIT}")
+    return checked
+
+
+def buyer_interest_list(
+    creator_id: str,
+    *,
+    since: datetime | date | str | None,
+    signal: str | None,
+    cursor: str | None,
+    limit: int | None,
+) -> Op:
+    """``listBuyerInterest``: one summary per buyer, newest interest first; ``cursor`` continues the window
+    and signal it was issued for."""
+    return _op(
+        "listBuyerInterest",
+        creator_id=creator_id,
+        params=_params(
+            **{
+                contract.Q_SINCE: _since(since),
+                contract.Q_SIGNAL: _signal(signal),
+                contract.Q_CURSOR: cursor,
+                contract.Q_LIMIT: _interest_limit(limit),
+            }
+        ),
+    )
+
+
+def buyer_interest_get(creator_id: str, buyer_ref: str, *, since: datetime | date | str | None) -> Op:
+    """``getBuyerInterest``: one buyer's summary plus a count per UTC day and signal."""
+    return _op(
+        "getBuyerInterest",
+        creator_id=creator_id,
+        buyer_ref=buyer_ref,
+        params=_params(**{contract.Q_SINCE: _since(since)}),
+    )
+
+
+def buyer_conversation_open(creator_id: str, buyer_ref: str) -> Op:
+    """``openBuyerConversation``: no body and no Idempotency-Key — attempted once (a repeat returns the same
+    conversation and uses no daily limit)."""
+    return _op("openBuyerConversation", creator_id=creator_id, buyer_ref=buyer_ref)
+
+
+def sandbox_simulate_interest(
+    creator_id: str, *, signal: str, content_id: str | None, conversation_id: str | None
+) -> Op:
+    """``simulateSandboxInterest`` — openapi ``SandboxSimulateRequest`` {signal, contentId?, conversationId?};
+    ``content_id`` is required for ``content_liked`` / ``content_saved`` (refused here, before a request)."""
+    body: dict[str, Any] = {contract.F_SIGNAL: _nonempty("signal", signal)}
+    if content_id is not None:
+        body[contract.F_CONTENT_ID] = _nonempty("content_id", content_id)
+    elif signal in contract.BUYER_INTEREST_CONTENT_SIGNALS:
+        raise ValueError(f"signal {signal} needs content_id (one of the creator's posts)")
+    if conversation_id is not None:
+        body[contract.F_CONVERSATION_ID] = _nonempty("conversation_id", conversation_id)
+    return _op("simulateSandboxInterest", creator_id=creator_id, json=body)
 
 
 # ── media ──────────────────────────────────────────────────────────────────────────────────────────

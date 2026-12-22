@@ -268,9 +268,10 @@ def test_cursor_paged_lists_have_iterators(server: MockServer, client: EvvaPartn
 
 
 #: Every paged list of the public spec (plan.mjs's ``pagingOf``: cursor or offset paging) — pinned, so a list
-#: that stops paging, or a new one, shows up here by name. 19 cursor-paged, 6 offset-paged.
+#: that stops paging, or a new one, shows up here by name. 20 cursor-paged, 6 offset-paged.
 PAGED = {
     "getFanList",
+    "listBuyerInterest",
     "listContentComments",
     "listConversationLinks",
     "listConversationMedia",
