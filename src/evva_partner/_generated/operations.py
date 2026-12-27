@@ -1,7 +1,7 @@
 # Generated from the OpenAPI document of the EVVA Partner API. Do not edit.
 """One typed method per operation an application may call.
 
-Generated from the Partner API OpenAPI document 1.5.0 and AsyncAPI document 1.6.0.
+Generated from the Partner API OpenAPI document 1.6.0 and AsyncAPI document 1.6.0.
 
 ``client.operations.<snake_case(operationId)>(...)`` — path parameters positional, then the JSON
 body (``body=``, a ``schemas`` TypedDict), query parameters keyword-only. Every call goes through

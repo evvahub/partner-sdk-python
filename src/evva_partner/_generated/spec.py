@@ -1,7 +1,7 @@
 # Generated from the OpenAPI and AsyncAPI documents of the EVVA Partner API. Do not edit.
 """The operations this SDK offers and the event vocabulary.
 
-Generated from the Partner API OpenAPI document 1.5.0 and AsyncAPI document 1.6.0.
+Generated from the Partner API OpenAPI document 1.6.0 and AsyncAPI document 1.6.0.
 
 Every operation the Partner API opens to integration applications, with its method, path,
 parameters, request body kind, ``Idempotency-Key`` declaration and success statuses.

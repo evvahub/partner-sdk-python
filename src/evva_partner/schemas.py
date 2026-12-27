@@ -1,7 +1,7 @@
 # Generated from the OpenAPI and AsyncAPI documents of the EVVA Partner API. Do not edit.
 """The Partner API schemas as typed dictionaries — every schema an offered operation or event uses.
 
-Generated from the Partner API OpenAPI document 1.5.0 and AsyncAPI document 1.6.0.
+Generated from the Partner API OpenAPI document 1.6.0 and AsyncAPI document 1.6.0.
 
 Names are the documents' own schema names; an inline object is
 named after its parent and field (``DirectMessageLifetime``). Typing only: nothing is validated at
@@ -2800,6 +2800,10 @@ class MarketplaceListing(_t.TypedDict):
     archivedAt: _t.NotRequired[str | None]
     createdAt: str
     updatedAt: str
+    unavailable: _t.NotRequired[bool]
+    hiddenFromBuyers: _t.NotRequired[bool]
+    pendingReview: _t.NotRequired[MarketplaceListingPendingReview]
+    mediaReview: _t.NotRequired[MarketplaceListingMediaReview]
 
 
 MarketplaceServiceKind: _t.TypeAlias = _t.Literal[
@@ -2816,6 +2820,31 @@ class MarketplaceListingPresentation(_t.TypedDict):
     title: str
     description: str
     buyerInstructions: str | None
+
+
+class MarketplaceListingPendingReview(_t.TypedDict):
+    """Only in the answer to a cover change whose image waits for review; `coverMediaAssetRef` is still the
+    current one.
+    """
+
+    slot: _t.Literal["cover"]
+    reviewId: str
+    mediaAssetRef: str
+
+
+class MarketplaceListingMediaReview(_t.TypedDict):
+    """New images of the listing that wait for review or were not approved. Absent when there are none."""
+
+    cover: MarketplaceListingReviewedImage | None
+    samples: list[MarketplaceListingReviewedImage]
+    hiddenFromBuyers: bool
+
+
+class MarketplaceListingReviewedImage(_t.TypedDict):
+    reviewId: str
+    mediaAssetRef: str
+    state: _t.Literal["PENDING", "REJECTED"]
+    rejectionReason: str | None
 
 
 class CreateMarketplaceListingRequest(_t.TypedDict):
@@ -3706,8 +3735,11 @@ __all__ = [
     "MarketplaceInboxRequestRequirementsDelivery",
     "MarketplaceInboxRequestTarget",
     "MarketplaceListing",
+    "MarketplaceListingMediaReview",
     "MarketplaceListingPage",
+    "MarketplaceListingPendingReview",
     "MarketplaceListingPresentation",
+    "MarketplaceListingReviewedImage",
     "MarketplaceListingTerms",
     "MarketplaceListingTermsDeliverable",
     "MarketplaceListingTermsDeliverableKind",
